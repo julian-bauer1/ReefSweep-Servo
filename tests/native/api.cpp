@@ -28,6 +28,13 @@ int main() {
                     const char *duration = nullptr) {
     return appAction(ctl, sys.now, name, angle, duration);
   };
+  config.v[Restart] = 1;
+  ctl.begin(config, sys.now);
+  assert(!action("stop"));
+  ctl.tick(sys.now, 570);
+  assert(ctl.mode == Off);
+  config.v[Restart] = 0;
+  ctl.apply(config, sys.now);
   dump(Endpoint::Device);
   dump(Endpoint::Status);
   dump(Endpoint::Zones);

@@ -188,7 +188,12 @@ const char *appAction(Control &c, uint32_t now, const char *cmd,
     if (angle || seconds)
       return "unexpected argument";
     if (!strcmp(cmd, "stop")) {
-      if (c.mode == Off || c.mode == Paused)
+      // Off may still have automatic restart pending the first NTP sync.
+      if (c.mode == Off) {
+        c.action("off", 0, now);
+        return nullptr;
+      }
+      if (c.mode == Paused)
         return nullptr;
       cmd = "pause";
     } else if (strcmp(cmd, "start") && strcmp(cmd, "off"))
