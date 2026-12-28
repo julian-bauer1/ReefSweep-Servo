@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>ReefSweep Servo</title>
+    <link rel="icon" href="/logo.png" />
+    <link href="/style.css" rel="stylesheet" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <div class="brand">
+          <img src="/logo.png" alt="" />ReefSweep&nbsp;<b>Servo</b>
+        </div>
+        <nav>
+          <button data-page="home"><i data-icon="dial"></i>Steuerung</button
+          ><button data-page="profiles">
+            <i data-icon="layers"></i>Profile</button
+          ><button data-page="schedule">
+            <i data-icon="clock"></i>Zeitplan
+          </button>
+        </nav>
+        <div id="online" title="Verbindung zum Gerät"><span>Offline</span></div>
+        <button
+          id="settingsBtn"
+          aria-label="Einstellungen"
+          data-page="settings"
+        >
+          <i data-icon="gear"></i>
+        </button>
+      </div>
+    </header>
+    <div id="message" role="status" hidden></div>
+    <main id="loading">Verbinde mit ReefSweep …</main>
+    <main id="home" hidden>
+      <section class="hero">
+        <div class="row">
+          <h2><i data-icon="dial"></i>Schwenkbereich</h2>
+          <span class="badge" id="active"></span>
+        </div>
+        <div id="gauge"></div>
+        <strong id="angle">0°</strong><small id="status">Sollposition</small>
+        <div class="seg">
+          <button id="auto">Automatik</button
+          ><button id="manual">Manuell</button>
+        </div>
+        <div id="hand" hidden>
+          <label class="row">Zielwinkel <output id="dest"></output></label
+          ><input
+            id="aim"
+            aria-label="Zielwinkel"
+            type="range"
+            min="-90"
+            max="90"
+          /><button id="go">Position anfahren</button>
+        </div>
+        <button id="play" class="primary">Start</button
+        ><button id="feed">
+          <i data-icon="fish"></i><span>Fütterungspause · 5 Min.</span>
+        </button>
+        <button class="subtle" id="off">Servo ausschalten</button>
+      </section>
+      <div class="stack">
+        <section id="quick">
+          <div class="row">
+            <h2><i data-icon="tune"></i>Bewegung</h2>
+            <button
+              class="edit"
+              aria-label="Profil bearbeiten"
+              data-page="profiles"
+            >
+              <i data-icon="pen"></i>
+            </button>
+          </div>
+          <div class="row">
+            <label for="quickSpeed">Geschwindigkeit</label
+            ><b id="speedText"></b>
+          </div>
+          <input type="range" min="2" max="300" id="quickSpeed" />
+          <div id="summary"></div>
+          <button id="quickSave" class="primary" hidden>
+            Änderungen speichern
+          </button>
+        </section>
+        <section>
+          <div class="row">
+            <h2><i data-icon="clock"></i>Tagesplan</h2>
+            <button
+              data-page="schedule"
+              class="edit"
+              aria-label="Zeitplan bearbeiten"
+            >
+              <i data-icon="pen"></i>
+            </button>
+          </div>
+          <div id="scheduleText"></div>
+        </section>
+      </div>
+    </main>
+    <main id="profiles" hidden>
+      <div class="stack">
+        <section>
+          <div class="row">
+            <h2>Profile</h2>
+            <span id="profileLabel" class="badge"></span>
+          </div>
+          <div class="seg">
+            <button id="sun"><i data-icon="sun"></i>Tag</button
+            ><button id="moon"><i data-icon="moon"></i>Nacht</button>
+          </div>
+          <div id="preview"></div>
+          <small>Grenzen und Haltepunkte im Bogen verschieben</small>
+          <div id="motionFields"></div>
+        </section>
+      </div>
+      <div class="stack">
+        <section>
+          <h2><i data-icon="pause"></i>Pausen</h2>
+          <div id="endFields" class="pair"></div>
+          <hr />
+          <h3>Haltepunkte</h3>
+          <p>
+            Der Servo hält auf dem Hin- und Rückweg. Jeder Punkt hat eine eigene
+            Pause.
+          </p>
+          <div id="points"></div>
+          <button id="add">+ Haltepunkt hinzufügen</button>
+        </section>
+        <button id="saveProfile" class="primary">Profil speichern</button
+        ><button id="selectProfile">Profil dauerhaft wählen</button>
+      </div>
+    </main>
+    <main id="schedule" hidden>
+      <section>
+        <h2>Zeitplan</h2>
+        <label class="row"
+          >Automatisch wechseln<input type="checkbox" id="enabled"
+        /></label>
+        <div id="ring"></div>
+        <small id="clock"></small>
+      </section>
+      <div class="stack">
+        <section>
+          <h2>Täglich</h2>
+          <label class="row"
+            ><span><i data-icon="sun"></i>Tag ab</span
+            ><input type="time" id="day"
+          /></label>
+          <label class="row"
+            ><span><i data-icon="moon"></i>Nacht ab</span
+            ><input type="time" id="night"
+          /></label>
+          <hr />
+          <label class="row"
+            >Ohne Zeitplan oder Uhrzeit<select id="fallback">
+              <option value="0">Tag</option>
+              <option value="1">Nacht</option>
+            </select></label
+          >
+          <p>
+            Die lokale Uhr synchronisiert sich im WLAN. Ein Profilwechsel
+            beendet weder Pause noch Handbetrieb.
+          </p>
+        </section>
+        <button id="saveSchedule" class="primary">Zeitplan speichern</button>
+      </div>
+    </main>
+    <main id="settings" hidden>
+      <div class="stack">
+        <section>
+          <h2>Servokalibrierung</h2>
+          <p>
+            Vor dem Ändern den Servo ausschalten. Ohne montierte Pumpe zuerst
+            die Mitte und dann die Endlagen vorsichtig im Handbetrieb prüfen.
+          </p>
+          <div id="cal"></div>
+          <label class="row"
+            >Drehrichtung umkehren<input id="reverse" type="checkbox"
+          /></label>
+          <hr />
+          <label class="row"
+            >Automatik nach Neustart<input id="restart" type="checkbox"
+          /></label>
+          <label class="row"
+            >Signal in Pause und Parkposition aus<input
+              id="detach"
+              type="checkbox"
+          /></label>
+          <p>
+            Ohne Signal kann sich die Pumpe verdrehen. Beim Fortsetzen kann der
+            Servo zur Sollposition springen.
+          </p>
+          <button id="saveSettings" class="primary">
+            Einstellungen speichern
+          </button>
+        </section>
+      </div>
+      <div class="stack">
+        <section>
+          <h2>Service &amp; Diagnose</h2>
+          <p id="info"></p>
+          <span id="pwm"></span>
+          <hr />
+          <label
+            >Service-Code vom USB-Monitor<input
+              id="key"
+              type="password"
+              autocomplete="off"
+          /></label>
+          <details>
+            <summary>WLAN einrichten</summary>
+            <label>Netzwerkname<input id="ssid" maxlength="32" /></label
+            ><label
+              >Passwort<input
+                type="password"
+                id="password"
+                autocomplete="new-password" /></label
+            ><button id="connect">Verbinden</button>
+          </details>
+          <details>
+            <summary>Firmware aktualisieren</summary>
+            <p>
+              Servo ausschalten. Nur eine passende ReefSweep-Servo-BIN
+              verwenden. Stromversorgung während des Updates nicht trennen.
+            </p>
+            <input type="file" id="bin" accept=".bin" /><button id="upgrade">
+              Update starten
+            </button>
+          </details>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>
