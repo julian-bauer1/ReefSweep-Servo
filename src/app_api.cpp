@@ -118,7 +118,7 @@ bool appRead(Endpoint endpoint, const Control &c, const SystemInfo &sys,
         RS_VERSION);
     // The legacy Flutter editor requires four profiles with a shared zone plan.
     w.add(
-        R"("capabilities":{"live_position":true,"manual":true,"can_hold":true,"position_feedback":false,"reference_required":false,"calibration":false,"smart_homing":false,"service_parameters":false,"developer_mode":false,"tmc2209_diagnostics":false,"wifi_onboarding":false,"zones_max":4,"zones_write":false,"profiles":false,"schedule":false,"shared_zone_plan":false,"servo_profiles":true,"profiles_max":2,"stops_max":3,"servo_schedule":true,"servo_pulse_calibration_web":true}})");
+        R"("capabilities":{"live_position":true,"manual":true,"can_hold":true,"position_feedback":false,"reference_required":false,"calibration":false,"smart_homing":false,"service_parameters":false,"developer_mode":false,"tmc2209_diagnostics":false,"wifi_onboarding":true,"zones_max":4,"zones_write":false,"profiles":false,"schedule":false,"shared_zone_plan":false,"servo_profiles":true,"profiles_max":2,"stops_max":3,"servo_schedule":true,"servo_pulse_calibration_web":true}})");
     return w.left != 0;
   }
   w.add(R"({"ok":true,"active_profile":%d,"profile_revision":%lu)",

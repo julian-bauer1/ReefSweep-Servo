@@ -4,6 +4,11 @@
 #include "reef/led_pattern.h"
 #include "setup_window.h"
 #include "version.h"
+#include "wifi_contract.h"
+#include <utility>
+extern "C" {
+#include <user_interface.h>
+}
 #include <Arduino.h>
 #include <ESP8266WebServer.h>
 #include <ESP8266WiFi.h>
@@ -163,52 +168,6 @@ void action() {
   output();
   state();
 }
-void setupStatus() {
-  if (!viaSetupAP()) {
-    reply(403, "Nur im Einrichtungs-WLAN");
-    return;
-  }
-  char body[160];
-  snprintf(body, sizeof(body),
-           R"({"connected":%s,"ip":"%s","host":"%s.local","open":%s})",
-           connected ? "true" : "false", WiFi.localIP().toString().c_str(),
-           hostname,
-           setupWindow.acceptsCredentials(millis()) ? "true" : "false");
-  http.sendHeader("Cache-Control", "no-store");
-  http.send(200, "application/json", body);
-}
-void wifiSetup() {
-  const bool setup = viaSetupAP();
-  if (setup) {
-    if (!setupWindow.acceptsCredentials(millis()) ||
-        WiFi.status() == WL_CONNECTED || http.header("X-Reef") != "setup") {
-      reply(403, "Einrichtung nicht verfügbar");
-      return;
-    }
-  } else {
-    if (!allowed())
-      return;
-    if (http.arg("key") != key) {
-      reply(403, "Service-Code aus USB-Monitor prüfen");
-      return;
-    }
-  }
-  String ssid = http.arg("ssid"), pw = http.arg("password");
-  if (!ssid.length() || ssid.length() > 32 || pw.length() < 8 ||
-      pw.length() > 63 || strlen(ssid.c_str()) != ssid.length() ||
-      strlen(pw.c_str()) != pw.length()) {
-    reply(400, "Netzwerkname und Heim-WLAN-Passwort prüfen");
-    return;
-  }
-  reply(202, "WLAN wird verbunden");
-  http.client().flush();
-  retryAt = millis();
-  // Only commit credentials from the open AP after the station has an IP.
-  trialNetwork = setup;
-  WiFi.persistent(!setup);
-  WiFi.begin(ssid.c_str(), pw.c_str());
-  WiFi.persistent(false);
-}
 void firmwareUpload() {
   auto &part = http.upload();
   if (part.status == UPLOAD_FILE_START) {
@@ -253,12 +212,17 @@ void appError(int code, const char *reason) {
   snprintf(msg, sizeof(msg), R"({"ok":false,"error":"%s"})", reason);
   appJson(code, msg);
 }
+char snapshot[rs::AppBufferSize];
+#include "provisioning.inc"
 void appGet(rs::Endpoint endpoint) {
-  if (!onHomeNetwork()) {
+  // Flutter refreshes status over LAN before it confirms the handover.
+  if (!onHomeNetwork() &&
+      !(endpoint == rs::Endpoint::Status && viaStation()) &&
+      !(endpoint == rs::Endpoint::Device && setupInterface())) {
     appError(403, "home network only");
     return;
   }
-  static char buf[rs::AppBufferSize];
+  auto &buf = snapshot;
   const rs::SystemInfo sys{hostname, connected, ESP.getFreeHeap(), millis()};
   if (!rs::appRead(endpoint, ctl, sys, buf, sizeof(buf))) {
     appError(500, "snapshot unavailable");
@@ -350,7 +314,11 @@ void routes() {
     else if (homeOnly())
       asset("text/html; charset=utf-8", Page);
   });
-  http.on("/setup-status", HTTP_GET, setupStatus);
+  http.on("/setup-status", HTTP_GET, wifiStatus);
+  http.on("/api/v1/wifi/status", HTTP_GET, wifiStatus);
+  http.on("/api/v1/wifi/scan", HTTP_GET, scanWifi);
+  http.on("/api/v1/wifi", HTTP_POST, [] { wifiSetup(true); });
+  http.on("/api/v1/wifi/confirm", HTTP_POST, confirmWifi);
   http.on("/app.js", HTTP_GET, [] { asset("application/javascript", Script); });
   http.on("/style.css", HTTP_GET, [] { asset("text/css", Style); });
   http.on("/logo.png", HTTP_GET, [] { asset("image/png", Logo, false); });
@@ -360,7 +328,7 @@ void routes() {
   });
   http.on("/config", HTTP_POST, configure);
   http.on("/action", HTTP_POST, action);
-  http.on("/wifi", HTTP_POST, wifiSetup);
+  http.on("/wifi", HTTP_POST, [] { wifiSetup(false); });
   http.on("/info", HTTP_GET, [] {
     if (!homeOnly())
       return;
@@ -392,23 +360,25 @@ void routes() {
   http.begin();
 }
 void network(uint32_t now) {
-  bool online = WiFi.status() == WL_CONNECTED;
-  if (online && trialNetwork) {
-    trialNetwork = false;
-    const String name = WiFi.SSID(), pass = WiFi.psk();
-    WiFi.persistent(true);
-    WiFi.begin(name.c_str(), pass.c_str(), 0, nullptr, false);
-    WiFi.persistent(false);
+  provision(now);
+  bool online = !pending() && WiFi.status() == WL_CONNECTED;
+  if (confirmed) {
+    confirmed = false;
+    closingAP = ap;
+    closeAttempt = now - 1000U;
   }
   switch (setupWindow.update(now, online)) {
   case rs::SetupWindow::Open:
-    ap = WiFi.softAP(hostname, nullptr, 1, 0, 1);
+    WiFi.setAutoReconnect(false);
+    WiFi.disconnect(false, false);
+    ap = WiFi.softAP(apName, nullptr, 1, 0, 1);
     if (ap)
       Serial.printf("Offener Einrichtungs-AP: %s, http://192.168.4.1/\n",
-                    hostname);
+                    apName);
     else {
       Serial.println("AP-Start fehlgeschlagen");
       WiFi.enableAP(false);
+      restoreStation();
     }
     break;
   case rs::SetupWindow::Close:
@@ -422,6 +392,10 @@ void network(uint32_t now) {
     closeAttempt = now;
     if (WiFi.enableAP(false)) {
       ap = false;
+      WiFi.scanDelete();
+      if (!online && !pending()) {
+        restoreStation();
+      }
       closingAP = false;
       Serial.println("Setup-AP aus");
     }
@@ -429,6 +403,7 @@ void network(uint32_t now) {
   if (online != connected) {
     connected = online;
     if (connected) {
+      failure = "";
       joined = now;
       Serial.println(WiFi.localIP());
     } else if (mdns) {
@@ -436,9 +411,10 @@ void network(uint32_t now) {
       mdns = false;
     }
   }
-  if (!connected && now - retryAt >= 30000) {
+  if (!ap && !pending() && !connected && now - retryAt >= 30000) {
     retryAt = now;
-    WiFi.reconnect();
+    if (WiFi.SSID().length())
+      WiFi.reconnect();
   }
   static uint32_t retryMdns = 0;
   if (connected && !ap && !mdns && (!retryMdns || now - retryMdns >= 5000U)) {
@@ -479,6 +455,8 @@ void setup() {
   Serial.printf("\nReefSweep Servo " RS_VERSION
                 "\nHostname: %s.local\nService-Code: %s\n",
                 hostname, key);
+  observeWifi();
+  snprintf(apName, sizeof(apName), "ReefSweep-Servo-%06x", ESP.getChipId());
   const bool saved = WiFi.SSID().length() > 0;
   setupWindow.begin(millis(), saved);
   if (saved)

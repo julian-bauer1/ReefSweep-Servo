@@ -26,12 +26,23 @@ public:
         joined = now;
       }
       if (now - since >= 600000U ||
-          (phase == Joined && now - joined >= 15000U)) {
+          (phase == Joined && now - joined >= 60000U)) {
         phase = Finished;
         return Close;
       }
     }
     return None;
+  }
+  uint32_t remaining(uint32_t now) const {
+    if (phase != Provisioning && phase != Joined)
+      return 0;
+    uint32_t left = now - since >= 600000U ? 0 : 600000U - (now - since);
+    if (phase == Joined) {
+      uint32_t after = now - joined >= 60000U ? 0 : 60000U - (now - joined);
+      if (after < left)
+        left = after;
+    }
+    return left;
   }
   bool acceptsCredentials(uint32_t now) const {
     return phase == Provisioning && now - since < 600000U;
