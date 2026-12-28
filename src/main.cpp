@@ -1,6 +1,8 @@
+#include "app_api.h"
 #include "assets.h"
 #include "control.h"
 #include "reef/led_pattern.h"
+#include "version.h"
 #include <Arduino.h>
 #include <ESP8266WebServer.h>
 #include <ESP8266WiFi.h>
@@ -195,8 +197,99 @@ void asset(const char *type, const uint8_t (&data)[n], bool gzip = true) {
   http.sendHeader("Cache-Control", "no-cache");
   http.send_P(200, type, (const char *)data, n);
 }
+void appJson(int code, const char *json) {
+  http.sendHeader("Cache-Control", "no-store");
+  http.send(code, "application/json; charset=utf-8", json);
+}
+void appError(int code, const char *reason) {
+  // Only internal, constant messages. Do not reflect request data.
+  char msg[168];
+  snprintf(msg, sizeof(msg), R"({"ok":false,"error":"%s"})", reason);
+  appJson(code, msg);
+}
+void appGet(rs::Endpoint endpoint) {
+  static char buf[rs::AppBufferSize];
+  const rs::SystemInfo sys{hostname, connected, ESP.getFreeHeap(), millis()};
+  if (!rs::appRead(endpoint, ctl, sys, buf, sizeof(buf))) {
+    appError(500, "snapshot unavailable");
+    return;
+  }
+  appJson(200, buf);
+}
+void appCommand() {
+  // Native Flutter POSTs are form encoded and send no browser origin.
+  if (http.hasHeader("Origin") || http.hasHeader("Sec-Fetch-Site") ||
+      http.hasHeader("Referer")) {
+    appError(403, "use local web controls");
+    return;
+  }
+  if (!http.header("Content-Type")
+           .startsWith("application/x-www-form-urlencoded")) {
+    appError(415, "form encoding required");
+    return;
+  }
+  if (http.hasArg("device_id") && http.arg("device_id") != hostname) {
+    appError(409, "device_id_mismatch");
+    return;
+  }
+  if (http.args() > 4) {
+    appError(400, "too many fields");
+    return;
+  }
+  for (int i = 0; i < http.args(); ++i) {
+    const String name = http.argName(i);
+    if (name != "cmd" && name != "seconds" && name != "angle" &&
+        name != "device_id") {
+      appError(400, "unknown field");
+      return;
+    }
+    for (int j = 0; j < i; ++j)
+      if (name == http.argName(j)) {
+        appError(400, "duplicate field");
+        return;
+      }
+    const String value = http.arg(i);
+    if (value.length() > 32 || strlen(value.c_str()) != value.length()) {
+      appError(400, "invalid field");
+      return;
+    }
+  }
+  const String cmd = http.arg("cmd"), angle = http.arg("angle"),
+               seconds = http.arg("seconds");
+  const char *error =
+      rs::appAction(ctl, millis(), cmd.c_str(),
+                    http.hasArg("angle") ? angle.c_str() : nullptr,
+                    http.hasArg("seconds") ? seconds.c_str() : nullptr);
+  if (error) {
+    appError(422, error);
+    return;
+  }
+  output();
+  if (ctl.mode == rs::Off && cmd != "off" && cmd != "stop") {
+    appError(503, "servo unavailable");
+    return;
+  }
+  appJson(200, R"({"ok":true})");
+}
 void routes() {
-  http.collectHeaders("X-Reef", "X-Service");
+  http.collectHeaders("X-Reef", "X-Service", "Origin", "Sec-Fetch-Site",
+                      "Referer", "Content-Type");
+  http.on("/api/v1/device", HTTP_GET, [] { appGet(rs::Endpoint::Device); });
+  http.on("/api/v1/status", HTTP_GET, [] { appGet(rs::Endpoint::Status); });
+  http.on("/api/v1/live", HTTP_GET, [] { appGet(rs::Endpoint::Live); });
+  http.on("/api/v1/zones", HTTP_GET, [] { appGet(rs::Endpoint::Zones); });
+  http.on("/api/v1/servo/profiles", HTTP_GET,
+          [] { appGet(rs::Endpoint::Profiles); });
+  http.on("/api/v1/action", HTTP_POST, appCommand);
+  http.onNotFound([] {
+    if (http.uri().startsWith("/api/v1/")) {
+      if (http.method() == HTTP_POST)
+        appError(405, "Bitte im Servo-Webinterface einstellen");
+      else
+        appError(404, "not found");
+    } else
+      reply(404, "Not found");
+  });
   http.on("/", HTTP_GET, [] { asset("text/html; charset=utf-8", Page); });
   http.on("/app.js", HTTP_GET, [] { asset("application/javascript", Script); });
   http.on("/style.css", HTTP_GET, [] { asset("text/css", Style); });
@@ -208,7 +301,8 @@ void routes() {
   http.on("/info", HTTP_GET, [] {
     char buf[280];
     snprintf(buf, sizeof(buf),
-             "ReefSweep Servo 0.1.0 · D2 / GPIO4\n%s.local · %s\nWLAN %s · AP "
+             "ReefSweep Servo " RS_VERSION
+             " · D2 / GPIO4\n%s.local · %s\nWLAN %s · AP "
              "%s · %u B frei\nSpeicher %s · Laufzeit %lu s",
              hostname, WiFi.localIP().toString().c_str(),
              connected ? "verbunden" : "getrennt", ap ? "aktiv" : "aus",
@@ -246,10 +340,19 @@ void network(uint32_t now) {
     retryAt = now;
     WiFi.reconnect();
   }
-  if (connected && !mdns) {
+  static uint32_t retryMdns = 0;
+  if (connected && !mdns && (!retryMdns || now - retryMdns >= 5000U)) {
+    retryMdns = now;
     mdns = MDNS.begin(hostname);
-    if (mdns)
-      MDNS.addService("http", "tcp", 80);
+    if (mdns && (!MDNS.addService("http", "tcp", 80) ||
+                 !MDNS.addService("reefsweep", "tcp", 80))) {
+      MDNS.close();
+      mdns = false;
+    }
+    if (mdns) {
+      retryMdns = 0;
+      Serial.printf("mDNS _reefsweep._tcp %s.local:80\n", hostname);
+    }
   }
   if (mdns)
     MDNS.update();
@@ -276,9 +379,9 @@ void setup() {
   WiFi.mode(WIFI_AP_STA);
   WiFi.hostname(hostname);
   snprintf(key, sizeof(key), "%08x%08x", ESP.random(), ESP.random());
-  Serial.printf(
-      "\nReefSweep Servo 0.1.0\nAP: %s\nAP-Passwort / Service-Code: %s\n",
-      hostname, key);
+  Serial.printf("\nReefSweep Servo " RS_VERSION
+                "\nAP: %s\nAP-Passwort / Service-Code: %s\n",
+                hostname, key);
   ap = WiFi.softAP(hostname, key);
   WiFi.begin();
   WiFi.setAutoReconnect(true);

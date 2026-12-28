@@ -27,6 +27,7 @@ struct Config {
   bool parse(const char *csv);
   int index(int minute) const;
   int pwm(float degrees) const;
+  ReefZoneConfig zones(int index) const;
 };
 Config defaults();
 uint32_t crc(const void *, size_t);
@@ -45,12 +46,14 @@ public:
   Mode mode = Off;
   int active = 0, minute = -1;
   float x = 0, target = 0;
-  uint32_t feedAt = 0;
+  uint32_t feedAt = 0, feedMs = 300000;
   bool parked = false;
   void begin(const Config &, uint32_t);
   bool accepts(const Config &) const;
   void apply(const Config &, uint32_t);
-  bool action(const char *, int, uint32_t);
+  bool action(const char *, float, uint32_t, uint32_t feedSeconds = 300);
+  float speed() const;
+  const char *motion() const;
   void tick(uint32_t, int);
   bool output() const;
   uint32_t remaining(uint32_t) const;

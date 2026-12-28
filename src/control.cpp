@@ -149,6 +149,37 @@ void Control::apply(const Config &c, uint32_t now) {
       active = next;
   }
 }
+// Shared by the controller and the app, including while the servo is off.
+ReefZoneConfig Config::zones(int index) const {
+  const auto p = profile(index);
+  auto z = reef_zones_single(p[Speed] / 10.f);
+  // Stable insertion keeps each duration with its angle, independent of UI
+  // order.
+  for (int i = Points; i < 14; i += 2)
+    if (p[i + 1]) {
+      int j = z.count - 1;
+      while (j > 0 && z.boundary_deg[j - 1] > p[i]) {
+        z.boundary_deg[j] = z.boundary_deg[j - 1];
+        z.boundary_pause_ms[j] = z.boundary_pause_ms[j - 1];
+        --j;
+      }
+      z.boundary_deg[j] = p[i];
+      z.boundary_pause_ms[j] = p[i + 1] * 1000;
+      z.speed_deg_s[z.count++] = p[Speed] / 10.f;
+    }
+  return z;
+}
+float Control::speed() const {
+  if (mode == Manual || (mode == Auto && (parked || entering)))
+    return velocity;
+  return mode == Auto ? plan.velocity_deg_s : 0.f;
+}
+const char *Control::motion() const {
+  if (mode == Manual || (mode == Auto && (parked || entering)))
+    return x == target ? "STOPPED"
+                       : (x < target ? "MOVING_RIGHT" : "MOVING_LEFT");
+  return mode == Auto ? reef_motion_state_name(plan.state) : "STOPPED";
+}
 void Control::start(uint32_t now) {
   active = cfg.index(minute);
   mode = Auto;
@@ -164,21 +195,7 @@ void Control::start(uint32_t now) {
   c.speed_deg_s = p[Speed] / 10.f;
   c.accel_deg_s2 = p[Accel];
   c.dwell_ms = p[WaitR] * 1000;
-  auto z = reef_zones_single(c.speed_deg_s);
-  // Stable insertion keeps each duration with its angle, independent of UI
-  // order.
-  for (int i = Points; i < 14; i += 2)
-    if (p[i + 1]) {
-      int j = z.count - 1;
-      while (j > 0 && z.boundary_deg[j - 1] > p[i]) {
-        z.boundary_deg[j] = z.boundary_deg[j - 1];
-        z.boundary_pause_ms[j] = z.boundary_pause_ms[j - 1];
-        --j;
-      }
-      z.boundary_deg[j] = p[i];
-      z.boundary_pause_ms[j] = p[i + 1] * 1000;
-      z.speed_deg_s[z.count++] = c.speed_deg_s;
-    }
+  auto z = cfg.zones(active);
   entering = !parked && (x < c.left_deg || x > c.right_deg);
   if (entering)
     target = x < c.left_deg ? c.left_deg : c.right_deg;
@@ -198,7 +215,8 @@ void Control::unfreeze(uint32_t now) {
   suspended = false;
   mode = Auto;
 }
-bool Control::action(const char *cmd, int arg, uint32_t now) {
+bool Control::action(const char *cmd, float arg, uint32_t now,
+                     uint32_t feedSeconds) {
   if (!strcmp(cmd, "off")) {
     waitForTime = false;
     mode = Off;
@@ -223,7 +241,7 @@ bool Control::action(const char *cmd, int arg, uint32_t now) {
     mode = Paused;
     return true;
   }
-  if (!strcmp(cmd, "manual") && in(arg, -90, 90)) {
+  if (!strcmp(cmd, "manual") && isfinite(arg) && arg >= -90 && arg <= 90) {
     waitForTime = false;
     if (mode != Manual) {
       last = now;
@@ -238,6 +256,9 @@ bool Control::action(const char *cmd, int arg, uint32_t now) {
     if (mode == Feed)
       unfreeze(now);
     else {
+      if (!feedSeconds || feedSeconds > 1800U)
+        return false;
+      feedMs = feedSeconds * 1000U;
       mode = Feed;
       feedAt = frozen = now;
       suspended = true;
@@ -275,7 +296,7 @@ void Control::tick(uint32_t now, int t) {
     start(now);
     elapsed = 0;
   }
-  if (mode == Feed && now - feedAt >= 300000U) {
+  if (mode == Feed && now - feedAt >= feedMs) {
     unfreeze(now);
     elapsed = 0;
   }
@@ -312,7 +333,7 @@ bool Control::output() const {
 }
 uint32_t Control::remaining(uint32_t now) const {
   if (mode == Feed)
-    return now - feedAt < 300000U ? 300000U - (now - feedAt) : 0;
+    return now - feedAt < feedMs ? feedMs - (now - feedAt) : 0;
   if (mode != Auto || parked || entering)
     return 0;
   auto s = plan.state;
