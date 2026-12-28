@@ -1,4 +1,4 @@
-# ReefSweep Servo 0.2.0
+# ReefSweep Servo 0.2.1
 
 [App-Anbindung, API und Gerätetest](docs/API-v0.2.0.md) · [Patch, Tag, Push und Build](#git-bash)
 
@@ -19,8 +19,11 @@ bash scripts/pio.sh run -e d1_mini -t upload --upload-port COM5 && bash scripts/
 
 Der PlatformIO-Build bettet die Webdateien automatisch ein. Es gibt keinen zusätzlichen Dateisystem-Upload. Alternativ die fertige BIN mit einem geeigneten ESP8266-Flasher an Offset 0x0 schreiben. Die aktuelle BIN entsteht unter `.pio/build/d1_mini/firmware.bin`. Eine ältere BIN im Ordner `release/` aus dem ursprünglichen ZIP wird durch einen Patch nicht aktualisiert.
 
-4. Bei geöffnetem Monitor einmal RST drücken. Die Zeile **AP-Passwort / Service-Code** enthält den je Neustart neu erzeugten Code. Mit dem WLAN `reefsweep-servo-xxxxxx` verbinden und [192.168.4.1](http://192.168.4.1/) aufrufen. Bei fehlendem Internet im Geräte-WLAN bleiben.
-5. Unter **Zahnrad → Service & Diagnose** den Code und unter **WLAN einrichten** das eigene 2,4-GHz-WLAN eingeben. Im Heimnetz die im Monitor ausgegebene IP oder den individuellen Namen mit `.local` verwenden. Der Geräte-AP schaltet sich ab, sobald WLAN verbunden ist und seit Start mindestens zehn Minuten vergangen sind. Ohne erfolgreiche Verbindung bleibt er aktiv. Bei Bedarf Neustart und neuen Code ablesen.
+4. Bei der Ersteinrichtung ohne gespeichertes WLAN erscheint sofort das **offene** Geräte-WLAN `reefsweep-servo-xxxxxx`. Bei gespeichertem WLAN versucht der Wemos zunächst 30 Sekunden, sich zu verbinden. Gelingt das, bleibt der AP aus. Nach einem späteren WLAN-Ausfall geht er nicht erneut auf. Zum erneuten Einrichten bei unerreichbarem Heimnetz neu starten. Falls das Handy noch das alte, geschützte Geräte-WLAN gespeichert hat, dieses Netzwerk auf dem Handy zuerst entfernen.
+5. Mit dem Geräte-WLAN verbinden, auch ohne Internet verbunden bleiben und [192.168.4.1](http://192.168.4.1/) aufrufen. Unter v0.2.1 erscheinen hier nur die Eingaben für Name und Passwort des 2,4-GHz-Heimnetzes. Kein USB-Code erforderlich. Die IP und den Hostnamen nach erfolgreicher Verbindung notieren. Der AP schließt 15 Sekunden nach dem Verbinden, spätestens zehn Minuten nach dem Öffnen. Das Handy wieder mit dem Heimnetz verbinden. In der App **Geräte suchen** wählen. Alternativ **Dreheinheit hinzufügen → IP/Hostname manuell (Fallback)** verwenden. Für die Bedienung im Browser die angezeigte WLAN-IP oder den Namen mit `.local` verwenden.
+
+   **Hinweis zum offenen WLAN** – Die Zugangsdaten werden über unverschlüsseltes HTTP übertragen. Nur in geschützter Umgebung einrichten. Während der Einrichtung kann ein Gerät in Funkreichweite die Einrichtung übernehmen oder die Daten mitlesen. Der AP erlaubt maximal einen verbundenen Client. Die normalen Steuerfunktionen und Updates stehen erst nach Abschaltung des AP zur Verfügung. Für ein Firmwareupdate oder einen WLAN-Wechsel aus dem bereits verbundenen Heimnetz gilt weiterhin der Service-Code aus dem USB-Monitor.
+
 6. In **Manuell** zuerst 0°, dann kleine Schritte um die Mitte prüfen. Vor Kalibrieränderungen **Servo ausschalten**. Unter Einstellungen lassen sich Minimum, Mitte, Maximum und Invertierung festlegen. Die Grenzen gelten für alle Betriebsarten. Der Bereich 1000–2000 µs ist eine feste Obergrenze des Treibers. Die tatsächliche Auslenkung hängt vom Servo ab. Bei mechanischer Begrenzung Impulsbereich verkleinern. Erst nach Tests ohne Last montieren.
 
 ## Bedienung
@@ -54,16 +57,10 @@ Die Browserprüfung nutzt den nativen C++-Controller über eine Testbrücke. Der
 
 ## Git Bash
 
-Die Patches sind Git-Mailboxen mit einzelnen Commits. Für v0.2.0 auf dem gepushten Stand f810308 von main im Projektordner ausführen.
+Im Projektordner auf main mit installiertem v0.2.0 und geschlossenem COM5-Monitor ausführen.
 
 ```bash
-git am "$HOME/Downloads/ReefSweep-Servo-v0.1.0-auf-v0.2.0.patch" && bash scripts/release.sh COM5
-```
-
-Für spätere Patches ab installiertem v0.2.0 kann der Patch als zweites Argument an das Skript übergeben werden.
-
-```bash
-bash scripts/release.sh COM5 "$HOME/Downloads/NAME-DES-NEUEN-PATCHES.patch"
+bash scripts/release.sh COM5 "$HOME/Downloads/ReefSweep-Servo-v0.2.0-auf-v0.2.1.patch"
 ```
 
 Das Skript liest die Version aus `src/version.h`, erzeugt einen annotierten Tag und pusht main und den Tag atomar an origin. Der Build startet nach erfolgreichem Push. Danach folgen Portliste, Upload und bei Erfolg der Monitor. `--build-only` anstelle von COM5 führt Push und Build ohne Gerätezugriff aus.
