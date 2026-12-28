@@ -36,6 +36,10 @@
       small {
         text-align: left;
       }
+      #networks {width:100%; max-width:100%; min-width:0; margin-top:6px}
+      #setup, #setup label {min-width:0; grid-template-columns:minmax(0,1fr)}
+      #scan {font-size:.92rem; color:var(--mint)}
+      #progress {font-weight:600}
     </style>
   </head>
   <body>
@@ -50,6 +54,10 @@
           Bestätigung im Geräte-WLAN.
         </p>
         <form id="setup">
+          <label>Netzwerk auswählen
+            <select id="networks"><option value="">Manuell eingeben</option></select>
+          </label>
+          <button type="button" id="scan">Netze suchen …</button>
           <label
             >WLAN-Name (SSID)<input
               id="ssid"
@@ -65,7 +73,7 @@
               type="password"
               required
               minlength="8"
-              maxlength="63"
+              maxlength="64"
               autocomplete="new-password"
           /></label>
           <small
@@ -95,54 +103,100 @@
         $("connect").disabled = false;
         sent = 0;
       }
+      const reasons = {
+        auth_failed:"Anmeldung abgelehnt. Passwort und Verschlüsselung prüfen.",
+        ssid_not_found:"Netz nicht gefunden. Prüfe 2,4 GHz und Empfang.",
+        dhcp_timeout:"WLAN erreicht, aber keine IP erhalten. DHCP im Router prüfen.",
+        handshake_timeout:"WLAN-Schlüsselaustausch abgebrochen. Passwort, WPA-Modus und Empfang prüfen.",
+        association_failed:"Router hat die Verbindung nicht angenommen.",
+        beacon_timeout:"Funksignal verloren. Abstand zum Router verringern.",
+        save_failed:"WLAN-Daten konnten nicht gespeichert werden.",
+        timeout:"Zeitüberschreitung beim Verbindungsaufbau."
+      };
+      let scanning = false, previousError = "";
+      function selectNetwork() {
+        const option = $("networks").selectedOptions[0];
+        $("ssid").value = option.value;
+        $("password").value = "";
+        $("password").disabled = option.dataset.open === "true";
+        $("password").parentElement.hidden = $("password").disabled;
+      }
+      $("networks").onchange = selectNetwork;
+      $("ssid").oninput = () => {
+        $("networks").selectedIndex = 0;
+        $("password").parentElement.hidden = $("password").disabled = false;
+      };
+      async function scan() {
+        if (scanning || sent || finished) return;
+        scanning = true;
+        $("scan").disabled = true;
+        $("scan").textContent = "Suche 2,4-GHz-Netze …";
+        try {
+          for (let i=0; i<14 && !sent && !finished; i++) {
+            const r = await fetch("/api/v1/wifi/scan"+(i?"":"?refresh=1"),
+              {cache:"no-store",signal:AbortSignal.timeout(4500)});
+            const data = await r.json();
+            if (!r.ok) throw Error();
+            if (data.scanning || data.paused) {
+              await new Promise(resolve=>setTimeout(resolve,1200));
+              continue;
+            }
+            const list = $("networks");
+            list.length=1;
+            for (const n of data.networks) {
+              const opt = new Option(n.ssid+" · "+n.rssi+" dBm"+(n.open?" · offen":""),n.ssid);
+              opt.dataset.open = String(n.open);
+              list.add(opt);
+            }
+            $("scan").textContent = data.networks.length+" Netze gefunden · Erneut suchen";
+            return;
+          }
+          throw Error();
+        } catch {
+          $("scan").textContent = "Suche wiederholen";
+        } finally {
+          scanning = false;
+          $("scan").disabled = false;
+        }
+      }
+      $("scan").onclick = scan;
       async function statusCheck() {
         if (finished || checking) return;
         checking = true;
+        const attempt = sent;
         try {
           const response = await fetch("/setup-status", {
-            cache: "no-store",
-            signal: AbortSignal.timeout(3500),
+            cache:"no-store", signal:AbortSignal.timeout(3500)
           });
           if (!response.ok) throw Error();
           const data = await response.json();
+          if (attempt !== sent) return;
           lastHost = data.host;
-          if (data.connected) {
+          if (data.sta_connected && !data.wifi_join_pending) {
             finished = true;
             $("setup").hidden = $("intro").hidden = true;
             $("password").value = "";
-            message(
-              "Verbunden! Das Geräte-WLAN schaltet sich ab.\n\nAdresse im Heimnetz\n" +
-                data.ip +
-                "\n" +
-                data.host,
-            );
-          } else if (!data.open) {
-            finished = true;
-            $("setup").hidden = true;
-            message(
-              "Einrichtung beendet. Starte die Dreheinheit erneut.",
-              true,
-            );
-          } else if (sent && Date.now() - sent > 25000) {
+            message("Verbunden! Deine Adresse im Heimnetz\n\nhttp://"+data.sta_ip+
+              "/\n"+data.host+"\n\nDas Geräte-WLAN schließt spätestens in einer Minute. Danach ist die Steuerung erreichbar.");
+          } else if (data.wifi_join_pending) {
+            previousError = "";
+            message("Verbinde mit dem Heimnetz …");
+          } else if (data.wifi_join_error && (sent || previousError !== data.wifi_join_error)) {
+            previousError = data.wifi_join_error;
             retry();
-            message(
-              "Noch keine Verbindung. Prüfe WLAN-Name, Passwort und 2,4-GHz-Empfang.",
-              true,
-            );
+            message((reasons[previousError] || previousError) +
+              (data.reason ? " (Code "+data.reason+")" : ""),true);
+          } else if (sent && Date.now()-sent>25000) {
+            retry();
+            message("Keine Bestätigung erhalten. Bitte erneut verbinden.",true);
           }
         } catch {
           if (!finished) {
-            message(
-              "Geräte-WLAN getrennt. Prüfe im Heimnetz die App-Suche" +
-                (lastHost ? " oder " + lastHost : "") +
-                ". Falls nötig, erneut mit dem Geräte-WLAN verbinden.",
-              true,
-            );
-            if (sent && Date.now() - sent > 25000) retry();
+            message("Geräte-WLAN getrennt. Prüfe im Heimnetz die App-Suche"+
+              (lastHost?" oder "+lastHost:"")+". Falls nötig erneut mit dem Geräte-WLAN verbinden.",true);
+            if (sent && Date.now()-sent>25000) retry();
           }
-        } finally {
-          checking = false;
-        }
+        } finally { checking=false; }
       }
       $("setup").onsubmit = async (e) => {
         e.preventDefault();
@@ -161,7 +215,7 @@
             signal: AbortSignal.timeout(6500),
           });
           if (!r.ok) {
-            const msg = await r.text();
+            const msg = (await r.json()).error;
             if (!finished) {
               retry();
               message(msg, true);
@@ -174,6 +228,7 @@
         }
       };
       statusCheck();
+      scan();
       setInterval(statusCheck, 1500);
     </script>
   </body>
