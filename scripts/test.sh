@@ -11,3 +11,6 @@ for test in suite bridge; do
 done
 build/suite
 node --check web/app.js
+c++ -std=c++17 "${flags[@]}" src/control.cpp src/app_api.cpp tests/native/api.cpp build/core.o -o build/api
+build/api >build/api.jsonl
+python3 tests/check_api.py <build/api.jsonl
