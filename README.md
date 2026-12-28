@@ -1,4 +1,4 @@
-# ReefSweep Servo 0.2.1
+# ReefSweep Servo 0.2.2
 
 [App-Anbindung, API und Gerätetest](docs/API-v0.2.0.md) · [Patch, Tag, Push und Build](#git-bash)
 
@@ -19,12 +19,21 @@ bash scripts/pio.sh run -e d1_mini -t upload --upload-port COM5 && bash scripts/
 
 Der PlatformIO-Build bettet die Webdateien automatisch ein. Es gibt keinen zusätzlichen Dateisystem-Upload. Alternativ die fertige BIN mit einem geeigneten ESP8266-Flasher an Offset 0x0 schreiben. Die aktuelle BIN entsteht unter `.pio/build/d1_mini/firmware.bin`. Eine ältere BIN im Ordner `release/` aus dem ursprünglichen ZIP wird durch einen Patch nicht aktualisiert.
 
-4. Bei der Ersteinrichtung ohne gespeichertes WLAN erscheint sofort das **offene** Geräte-WLAN `reefsweep-servo-xxxxxx`. Bei gespeichertem WLAN versucht der Wemos zunächst 30 Sekunden, sich zu verbinden. Gelingt das, bleibt der AP aus. Nach einem späteren WLAN-Ausfall geht er nicht erneut auf. Zum erneuten Einrichten bei unerreichbarem Heimnetz neu starten. Falls das Handy noch das alte, geschützte Geräte-WLAN gespeichert hat, dieses Netzwerk auf dem Handy zuerst entfernen.
-5. Mit dem Geräte-WLAN verbinden, auch ohne Internet verbunden bleiben und [192.168.4.1](http://192.168.4.1/) aufrufen. Unter v0.2.1 erscheinen hier nur die Eingaben für Name und Passwort des 2,4-GHz-Heimnetzes. Kein USB-Code erforderlich. Die IP und den Hostnamen nach erfolgreicher Verbindung notieren. Der AP schließt 15 Sekunden nach dem Verbinden, spätestens zehn Minuten nach dem Öffnen. Das Handy wieder mit dem Heimnetz verbinden. In der App **Geräte suchen** wählen. Alternativ **Dreheinheit hinzufügen → IP/Hostname manuell (Fallback)** verwenden. Für die Bedienung im Browser die angezeigte WLAN-IP oder den Namen mit `.local` verwenden.
+4. Bei der Ersteinrichtung ohne gespeichertes WLAN erscheint sofort das **offene** Geräte-WLAN `ReefSweep-Servo-xxxxxx`. Bei gespeichertem WLAN versucht der Wemos zunächst 30 Sekunden, sich zu verbinden. Gelingt das, bleibt der AP aus. Nach einem späteren WLAN-Ausfall geht er nicht erneut auf. Zum erneuten Einrichten bei unerreichbarem Heimnetz neu starten. Falls das Handy noch das alte, geschützte Geräte-WLAN gespeichert hat, dieses Netzwerk auf dem Handy zuerst entfernen.
+5. Einen der beiden Wege nutzen.
+
+   - **App** → Dreheinheit hinzufügen → Neue Einheit ins Heim-WLAN einlernen. Im Android-Dialog den passenden Namen wählen. Falls nötig manuell mit dem Geräte-WLAN verbinden. Heimnetz auswählen und Passwort senden. Die App prüft Geräte-ID und SSID über das Heimnetz und bestätigt den Wechsel. Dann schließt der AP.
+   - **Browser** → Mit dem offenen Geräte-WLAN verbinden, auch ohne Internet verbunden bleiben und [192.168.4.1](http://192.168.4.1/) öffnen. Ein 2,4-GHz-Netz aus dem Scan auswählen oder die SSID manuell eingeben. Nach Erfolg erscheinen die vom Router vergebene IP-Adresse und der Hostname. Der AP schließt spätestens nach einer Minute, insgesamt nach maximal zehn Minuten. Danach im Heimnetz die IP öffnen oder in der App suchen. Bei einem Kanalwechsel kann der Funkkontakt kurz abreißen. Falls nötig erneut mit dem AP verbinden und die Seite neu laden.
 
    **Hinweis zum offenen WLAN** – Die Zugangsdaten werden über unverschlüsseltes HTTP übertragen. Nur in geschützter Umgebung einrichten. Während der Einrichtung kann ein Gerät in Funkreichweite die Einrichtung übernehmen oder die Daten mitlesen. Der AP erlaubt maximal einen verbundenen Client. Die normalen Steuerfunktionen und Updates stehen erst nach Abschaltung des AP zur Verfügung. Für ein Firmwareupdate oder einen WLAN-Wechsel aus dem bereits verbundenen Heimnetz gilt weiterhin der Service-Code aus dem USB-Monitor.
 
 6. In **Manuell** zuerst 0°, dann kleine Schritte um die Mitte prüfen. Vor Kalibrieränderungen **Servo ausschalten**. Unter Einstellungen lassen sich Minimum, Mitte, Maximum und Invertierung festlegen. Die Grenzen gelten für alle Betriebsarten. Der Bereich 1000–2000 µs ist eine feste Obergrenze des Treibers. Die tatsächliche Auslenkung hängt vom Servo ab. Bei mechanischer Begrenzung Impulsbereich verkleinern. Erst nach Tests ohne Last montieren.
+
+## WLAN-Diagnose ab v0.2.2
+
+Der Browser und die unveränderte App nutzen dieselbe Verbindungslogik. Unter `/api/v1/` stehen am AP GET device, wifi/status und wifi/scan (Neustart mit ?refresh=1) sowie POST wifi mit device_id zur Verfügung. POST wifi/confirm erfordert die LAN-Adresse und die passende ID. Die Steuerung bleibt während der Einrichtung gesperrt. Der Scan zeigt bis zu 24 Netze nach Signalstärke. Die IP erscheint erst nach DHCP. Die Zugangsdaten werden erst nach erfolgreichem Beitritt dauerhaft gespeichert und zurückgelesen.
+
+Im USB-Monitor mit 115200 Baud nur die Zeilen mit `[WiFi]` teilen. Die Boot-Ausgabe enthält einen privaten Service-Code. Bei einem Abbruch nach 20 Sekunden den letzten Grund ansehen. 201 bedeutet Netz nicht gefunden, 202 Anmeldung fehlgeschlagen, 15/204 Zeitüberschreitung beim Schlüsselaustausch. Eine abgelaufene Wartezeit beweist kein falsches Passwort. Bei `dhcp_timeout` die Adressvergabe prüfen. Bei `save_failed` die Speicherung überprüfen. Nach einem erfolgreichen Versuch neu starten und die gespeicherte Verbindung prüfen.
 
 ## Bedienung
 
@@ -57,10 +66,10 @@ Die Browserprüfung nutzt den nativen C++-Controller über eine Testbrücke. Der
 
 ## Git Bash
 
-Im Projektordner auf main mit installiertem v0.2.0 und geschlossenem COM5-Monitor ausführen.
+Im Projektordner auf main mit installiertem v0.2.1 und geschlossenem COM5-Monitor ausführen.
 
 ```bash
-bash scripts/release.sh COM5 "$HOME/Downloads/ReefSweep-Servo-v0.2.0-auf-v0.2.1.patch"
+bash scripts/release.sh COM5 "$HOME/Downloads/ReefSweep-Servo-v0.2.1-auf-v0.2.2.patch"
 ```
 
 Das Skript liest die Version aus `src/version.h`, erzeugt einen annotierten Tag und pusht main und den Tag atomar an origin. Der Build startet nach erfolgreichem Push. Danach folgen Portliste, Upload und bei Erfolg der Monitor. `--build-only` anstelle von COM5 führt Push und Build ohne Gerätezugriff aus.

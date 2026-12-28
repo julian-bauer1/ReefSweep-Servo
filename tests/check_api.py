@@ -7,6 +7,7 @@ import sys
 assert device['api_version'] == 1 and device['motor_kind'] == 1
 assert device['device_id'] == day['device_id'] == night['device_id']
 caps = device['capabilities']
+assert caps["wifi_onboarding"]
 assert caps['live_position'] and caps['servo_profiles'] and not caps['profiles']
 assert not caps['reference_required'] and not caps['smart_homing']
 assert day['mode'] == 'STOPPED' and not day['armed']

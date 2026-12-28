@@ -23,9 +23,9 @@ int main() {
   assert(w.acceptsCredentials(t + 30000U));
   assert(w.update(t + 40000U, true) == W::None);
   assert(!w.acceptsCredentials(t + 40000U));
-  assert(w.update(t + 54999U, false) == W::None);
-  assert(w.update(t + 55000U, false) == W::Close);
-  assert(w.update(t + 55001U, true) == W::None);
+  assert(w.update(t + 99999U, false) == W::None);
+  assert(w.update(t + 100000U, false) == W::Close);
+  assert(w.update(t + 100001U, true) == W::None);
   w.begin(t, false);
   assert(w.update(t, false) == W::Open);
   assert(w.update(t + 599900U, true) == W::None);

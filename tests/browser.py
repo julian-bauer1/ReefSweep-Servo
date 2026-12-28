@@ -92,13 +92,17 @@ def setup_page(browser, w, h):
         path = urlsplit(r.request.url).path
         if path in ('/', '/logo.png', '/style.css'):
             return r.fulfill(path=root/'web'/('setup.html' if path=='/' else path[1:]))
+        if path == '/api/v1/wifi/scan':
+            if '?' in r.request.url: return r.fulfill(json={'scanning':True})
+            return r.fulfill(json={'networks':[{'ssid':'Riff & Flut','rssi':-42,'open':False},
+                {'ssid':'Gast','rssi':-79,'open':True}]})
         if path == '/setup-status':
-            return r.fulfill(json={'connected':len(submitted)>1,'open':len(submitted)<2,
-                                   'ip':'192.168.10.45','host':'reefsweep-servo-ab12cd.local'})
+            return r.fulfill(json={'sta_connected':len(submitted)>1,'reason':201,'wifi_join_error':'ssid_not_found' if len(submitted)==1 else '',
+                                   'sta_ip':'192.168.10.45','host':'reefsweep-servo-ab12cd.local'})
         if path == '/wifi':
             submitted.append((r.request.method,r.request.headers,parse_qs(r.request.post_data)))
             if len(submitted)==1:
-                return r.fulfill(status=400,body='Eingabe prüfen')
+                return r.fulfill(status=202,json={'ok':True})
             return r.fulfill(status=202,body='Verbinde')
         errors.append(path)
         r.abort()
@@ -109,13 +113,18 @@ def setup_page(browser, w, h):
         page.goto('http://192.168.4.1/')
         assert page.locator('#key, #upgrade, #play').count()==0
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        page.select_option('#networks','Gast',timeout=6000)
+        assert not page.locator('#password').is_visible()
+        page.select_option('#networks','Riff & Flut')
+        assert page.input_value('#ssid')=='Riff & Flut'
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         page.screenshot(path=root/f'build/setup{w}.png',full_page=True)
-        page.fill('#ssid','Riff & Flut')
-        for _ in range(2):
+        for attempt in range(2):
             page.fill('#password','test+1234&')
             page.click('#connect')
-            if len(submitted)==1:
+            if attempt==0:
                 page.wait_for_selector('#progress.fail',timeout=4000)
+                assert '201' in page.inner_text('#progress')
         page.wait_for_function("document.querySelector('#progress').textContent.includes('192.168.10.45')",timeout=6000)
         assert not page.locator('#setup').is_visible()
         assert 'reefsweep-servo-ab12cd.local' in page.inner_text('body')

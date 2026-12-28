@@ -16,3 +16,14 @@ build/api >build/api.jsonl
 python3 tests/check_api.py <build/api.jsonl
 c++ -std=c++17 "${flags[@]}" tests/native/setup_window.cpp -o build/setup_window
 build/setup_window
+c++ -std=c++17 "${flags[@]}" tests/native/wifi_contract.cpp -o build/wifi_contract
+build/wifi_contract >build/wifi.jsonl
+python3 - <<'PY'
+import json
+a,b,c,d=map(json.loads,open('build/wifi.jsonl'))
+assert a['wifi_join_pending'] and a['ap_ssid'].startswith('ReefSweep-')
+assert b['reason']==201 and b['wifi_join_error']=='ssid_not_found'
+assert c['via_ap'] and not d['via_ap'] and c['sta_ip']==d['sta_ip']
+assert c['sta_ssid']==d['wifi_ssid']==a['wifi_ssid']
+print("PASS Wi-Fi JSON, escaping, join errors and handover")
+PY
