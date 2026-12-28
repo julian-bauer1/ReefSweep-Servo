@@ -2,6 +2,7 @@
 #include "assets.h"
 #include "control.h"
 #include "reef/led_pattern.h"
+#include "setup_window.h"
 #include "version.h"
 #include <Arduino.h>
 #include <ESP8266WebServer.h>
@@ -19,6 +20,9 @@ static_assert(ServoPin == 4, "Use Wemos D1 mini D2");
 ESP8266WebServer http(80);
 rs::Control ctl;
 Servo motor;
+rs::SetupWindow setupWindow;
+bool trialNetwork = false, closingAP = false;
+uint32_t closeAttempt = 0;
 char hostname[32], key[17];
 bool mounted = false, ap = false, mdns = false, connected = false,
      uploadOK = false, writing = false;
@@ -91,7 +95,22 @@ void output() {
 void reply(int status, const char *msg) {
   http.send(status, "text/plain; charset=utf-8", msg);
 }
+// Use the socket destination, never the untrusted Host header. Keep all
+// controls closed during the brief overlap of the two Wi-Fi interfaces.
+bool viaSetupAP() { return ap && http.client().localIP() == WiFi.softAPIP(); }
+bool onHomeNetwork() {
+  return !ap && WiFi.status() == WL_CONNECTED &&
+         http.client().localIP() == WiFi.localIP();
+}
+bool homeOnly() {
+  if (onHomeNetwork())
+    return true;
+  reply(403, "Nur im Heim-WLAN verfügbar");
+  return false;
+}
 bool allowed() {
+  if (!homeOnly())
+    return false;
   if (http.header("X-Reef") != "servo") {
     reply(403, "Ungültige Anfrage");
     return false;
@@ -144,22 +163,49 @@ void action() {
   output();
   state();
 }
+void setupStatus() {
+  if (!viaSetupAP()) {
+    reply(403, "Nur im Einrichtungs-WLAN");
+    return;
+  }
+  char body[160];
+  snprintf(body, sizeof(body),
+           R"({"connected":%s,"ip":"%s","host":"%s.local","open":%s})",
+           connected ? "true" : "false", WiFi.localIP().toString().c_str(),
+           hostname,
+           setupWindow.acceptsCredentials(millis()) ? "true" : "false");
+  http.sendHeader("Cache-Control", "no-store");
+  http.send(200, "application/json", body);
+}
 void wifiSetup() {
-  if (!allowed())
-    return;
+  const bool setup = viaSetupAP();
+  if (setup) {
+    if (!setupWindow.acceptsCredentials(millis()) ||
+        WiFi.status() == WL_CONNECTED || http.header("X-Reef") != "setup") {
+      reply(403, "Einrichtung nicht verfügbar");
+      return;
+    }
+  } else {
+    if (!allowed())
+      return;
+    if (http.arg("key") != key) {
+      reply(403, "Service-Code aus USB-Monitor prüfen");
+      return;
+    }
+  }
   String ssid = http.arg("ssid"), pw = http.arg("password");
-  if (http.arg("key") != key) {
-    reply(403, "Service-Code aus USB-Monitor prüfen");
-    return;
-  }
   if (!ssid.length() || ssid.length() > 32 || pw.length() < 8 ||
-      pw.length() > 63) {
-    reply(400, "WLAN-Daten prüfen");
+      pw.length() > 63 || strlen(ssid.c_str()) != ssid.length() ||
+      strlen(pw.c_str()) != pw.length()) {
+    reply(400, "Netzwerkname und Heim-WLAN-Passwort prüfen");
     return;
   }
-  reply(200, "WLAN wird verbunden");
+  reply(202, "WLAN wird verbunden");
   http.client().flush();
-  WiFi.persistent(true);
+  retryAt = millis();
+  // Only commit credentials from the open AP after the station has an IP.
+  trialNetwork = setup;
+  WiFi.persistent(!setup);
   WiFi.begin(ssid.c_str(), pw.c_str());
   WiFi.persistent(false);
 }
@@ -167,7 +213,7 @@ void firmwareUpload() {
   auto &part = http.upload();
   if (part.status == UPLOAD_FILE_START) {
     uploadOK = false;
-    writing = http.header("X-Service") == key &&
+    writing = onHomeNetwork() && http.header("X-Service") == key &&
               http.header("X-Reef") == "servo" && ctl.mode == rs::Off &&
               part.name == "firmware";
     if (writing) {
@@ -208,6 +254,10 @@ void appError(int code, const char *reason) {
   appJson(code, msg);
 }
 void appGet(rs::Endpoint endpoint) {
+  if (!onHomeNetwork()) {
+    appError(403, "home network only");
+    return;
+  }
   static char buf[rs::AppBufferSize];
   const rs::SystemInfo sys{hostname, connected, ESP.getFreeHeap(), millis()};
   if (!rs::appRead(endpoint, ctl, sys, buf, sizeof(buf))) {
@@ -217,6 +267,10 @@ void appGet(rs::Endpoint endpoint) {
   appJson(200, buf);
 }
 void appCommand() {
+  if (!onHomeNetwork()) {
+    appError(403, "home network only");
+    return;
+  }
   // Native Flutter POSTs are form encoded and send no browser origin.
   if (http.hasHeader("Origin") || http.hasHeader("Sec-Fetch-Site") ||
       http.hasHeader("Referer")) {
@@ -290,15 +344,26 @@ void routes() {
     } else
       reply(404, "Not found");
   });
-  http.on("/", HTTP_GET, [] { asset("text/html; charset=utf-8", Page); });
+  http.on("/", HTTP_GET, [] {
+    if (viaSetupAP())
+      asset("text/html; charset=utf-8", SetupPage);
+    else if (homeOnly())
+      asset("text/html; charset=utf-8", Page);
+  });
+  http.on("/setup-status", HTTP_GET, setupStatus);
   http.on("/app.js", HTTP_GET, [] { asset("application/javascript", Script); });
   http.on("/style.css", HTTP_GET, [] { asset("text/css", Style); });
   http.on("/logo.png", HTTP_GET, [] { asset("image/png", Logo, false); });
-  http.on("/state", HTTP_GET, state);
+  http.on("/state", HTTP_GET, [] {
+    if (homeOnly())
+      state();
+  });
   http.on("/config", HTTP_POST, configure);
   http.on("/action", HTTP_POST, action);
   http.on("/wifi", HTTP_POST, wifiSetup);
   http.on("/info", HTTP_GET, [] {
+    if (!homeOnly())
+      return;
     char buf[280];
     snprintf(buf, sizeof(buf),
              "ReefSweep Servo " RS_VERSION
@@ -313,6 +378,8 @@ void routes() {
   http.on(
       "/update", HTTP_POST,
       [] {
+        if (!homeOnly())
+          return;
         if (!uploadOK) {
           reply(400, "Code, BIN-Datei und Servo AUS prüfen");
           return;
@@ -326,6 +393,39 @@ void routes() {
 }
 void network(uint32_t now) {
   bool online = WiFi.status() == WL_CONNECTED;
+  if (online && trialNetwork) {
+    trialNetwork = false;
+    const String name = WiFi.SSID(), pass = WiFi.psk();
+    WiFi.persistent(true);
+    WiFi.begin(name.c_str(), pass.c_str(), 0, nullptr, false);
+    WiFi.persistent(false);
+  }
+  switch (setupWindow.update(now, online)) {
+  case rs::SetupWindow::Open:
+    ap = WiFi.softAP(hostname, nullptr, 1, 0, 1);
+    if (ap)
+      Serial.printf("Offener Einrichtungs-AP: %s, http://192.168.4.1/\n",
+                    hostname);
+    else {
+      Serial.println("AP-Start fehlgeschlagen");
+      WiFi.enableAP(false);
+    }
+    break;
+  case rs::SetupWindow::Close:
+    closingAP = ap;
+    closeAttempt = now - 1000U;
+    break;
+  case rs::SetupWindow::None:
+    break;
+  }
+  if (closingAP && now - closeAttempt >= 1000U) {
+    closeAttempt = now;
+    if (WiFi.enableAP(false)) {
+      ap = false;
+      closingAP = false;
+      Serial.println("Setup-AP aus");
+    }
+  }
   if (online != connected) {
     connected = online;
     if (connected) {
@@ -341,7 +441,7 @@ void network(uint32_t now) {
     WiFi.reconnect();
   }
   static uint32_t retryMdns = 0;
-  if (connected && !mdns && (!retryMdns || now - retryMdns >= 5000U)) {
+  if (connected && !ap && !mdns && (!retryMdns || now - retryMdns >= 5000U)) {
     retryMdns = now;
     mdns = MDNS.begin(hostname);
     if (mdns && (!MDNS.addService("http", "tcp", 80) ||
@@ -356,10 +456,7 @@ void network(uint32_t now) {
   }
   if (mdns)
     MDNS.update();
-  if (ap && connected && now - boot >= 600000U) {
-    WiFi.softAPdisconnect(true);
-    ap = false;
-  }
+
   digitalWrite(LED_BUILTIN,
                (connected ? reef_led_connected_illuminated(now - joined)
                           : (now % 1000 < 150))
@@ -376,17 +473,20 @@ void setup() {
   ctl.begin(restore(), boot);
   snprintf(hostname, sizeof(hostname), "reefsweep-servo-%06x", ESP.getChipId());
   WiFi.persistent(false);
-  WiFi.mode(WIFI_AP_STA);
+  WiFi.mode(WIFI_STA);
   WiFi.hostname(hostname);
   snprintf(key, sizeof(key), "%08x%08x", ESP.random(), ESP.random());
   Serial.printf("\nReefSweep Servo " RS_VERSION
-                "\nAP: %s\nAP-Passwort / Service-Code: %s\n",
+                "\nHostname: %s.local\nService-Code: %s\n",
                 hostname, key);
-  ap = WiFi.softAP(hostname, key);
-  WiFi.begin();
+  const bool saved = WiFi.SSID().length() > 0;
+  setupWindow.begin(millis(), saved);
+  if (saved)
+    WiFi.begin();
   WiFi.setAutoReconnect(true);
   configTime(TZ_Europe_Berlin, "fritz.box", "pool.ntp.org",
              "time.cloudflare.com");
+  network(millis());
   routes();
   output();
 }

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ReefSweep Servo · WLAN einrichten</title>
+    <link rel="icon" href="/logo.png" />
+    <link rel="stylesheet" href="/style.css" />
+    <style>
+      main {
+        display: block;
+        max-width: 480px;
+        margin: 6vh auto;
+        padding: 16px;
+      }
+      .brand {
+        margin: 0 auto 24px auto;
+        justify-content: center;
+      }
+      form,
+      label {
+        display: grid;
+        gap: 8px;
+      }
+      form {
+        gap: 16px;
+      }
+      #progress {
+        color: var(--mint);
+        overflow-wrap: anywhere;
+        white-space: pre-line;
+      }
+      #progress.fail {
+        color: #ffd39e;
+      }
+      small {
+        text-align: left;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand">
+        <img src="/logo.png" alt="" />ReefSweep&nbsp;<b>Servo</b>
+      </div>
+      <section>
+        <h2>WLAN einrichten</h2>
+        <p id="intro">
+          Verbinde die Dreheinheit mit deinem 2,4-GHz-Heimnetz. Bleib bis zur
+          Bestätigung im Geräte-WLAN.
+        </p>
+        <form id="setup">
+          <label
+            >WLAN-Name (SSID)<input
+              id="ssid"
+              required
+              maxlength="32"
+              autocomplete="off"
+              autocapitalize="none"
+              spellcheck="false"
+          /></label>
+          <label
+            >Passwort deines Heim-WLANs<input
+              id="password"
+              type="password"
+              required
+              minlength="8"
+              maxlength="63"
+              autocomplete="new-password"
+          /></label>
+          <small
+            >Das Geräte-WLAN ist offen. Die Eingaben werden unverschlüsselt
+            übertragen. Nur in geschützter Umgebung einrichten.</small
+          >
+          <button id="connect" class="primary">Verbinden</button>
+        </form>
+        <p role="status" id="progress"></p>
+        <small id="hint"
+          >Nach dem Verbinden das Handy wieder ins Heim-WLAN wechseln und in der
+          ReefSweep-App „Geräte suchen“ wählen.</small
+        >
+      </section>
+    </main>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      let sent = 0,
+        finished = false,
+        checking = false,
+        lastHost = "";
+      function message(text, error = false) {
+        $("progress").classList.toggle("fail", error);
+        $("progress").textContent = text;
+      }
+      function retry() {
+        $("connect").disabled = false;
+        sent = 0;
+      }
+      async function statusCheck() {
+        if (finished || checking) return;
+        checking = true;
+        try {
+          const response = await fetch("/setup-status", {
+            cache: "no-store",
+            signal: AbortSignal.timeout(3500),
+          });
+          if (!response.ok) throw Error();
+          const data = await response.json();
+          lastHost = data.host;
+          if (data.connected) {
+            finished = true;
+            $("setup").hidden = $("intro").hidden = true;
+            $("password").value = "";
+            message(
+              "Verbunden! Das Geräte-WLAN schaltet sich ab.\n\nAdresse im Heimnetz\n" +
+                data.ip +
+                "\n" +
+                data.host,
+            );
+          } else if (!data.open) {
+            finished = true;
+            $("setup").hidden = true;
+            message(
+              "Einrichtung beendet. Starte die Dreheinheit erneut.",
+              true,
+            );
+          } else if (sent && Date.now() - sent > 25000) {
+            retry();
+            message(
+              "Noch keine Verbindung. Prüfe WLAN-Name, Passwort und 2,4-GHz-Empfang.",
+              true,
+            );
+          }
+        } catch {
+          if (!finished) {
+            message(
+              "Geräte-WLAN getrennt. Prüfe im Heimnetz die App-Suche" +
+                (lastHost ? " oder " + lastHost : "") +
+                ". Falls nötig, erneut mit dem Geräte-WLAN verbinden.",
+              true,
+            );
+            if (sent && Date.now() - sent > 25000) retry();
+          }
+        } finally {
+          checking = false;
+        }
+      }
+      $("setup").onsubmit = async (e) => {
+        e.preventDefault();
+        if (sent || finished) return;
+        sent = Date.now();
+        $("connect").disabled = true;
+        message("Verbinde mit dem Heimnetz …");
+        try {
+          const r = await fetch("/wifi", {
+            method: "POST",
+            headers: { "X-Reef": "setup" },
+            body: new URLSearchParams({
+              ssid: $("ssid").value,
+              password: $("password").value,
+            }),
+            signal: AbortSignal.timeout(6500),
+          });
+          if (!r.ok) {
+            const msg = await r.text();
+            if (!finished) {
+              retry();
+              message(msg, true);
+            }
+            return;
+          }
+          $("password").value = "";
+        } catch {
+          if (!finished) message("WLAN-Wechsel läuft. Warte auf Bestätigung …");
+        }
+      };
+      statusCheck();
+      setInterval(statusCheck, 1500);
+    </script>
+  </body>
+</html>

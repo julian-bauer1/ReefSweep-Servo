@@ -3,7 +3,7 @@ import gzip
 
 root = Path.cwd()
 lines = ['#pragma once','#include <Arduino.h>']
-for name, path in [('Page','index.html'),('Style','style.css'),('Script','app.js'),('Logo','logo.png')]:
+for name, path in [('Page','index.html'),('SetupPage','setup.html'),('Style','style.css'),('Script','app.js'),('Logo','logo.png')]:
     raw = (root/'web'/path).read_bytes()
     data = gzip.compress(raw, 9, mtime=0) if name!='Logo' else raw
     lines.append('static const uint8_t '+name+'[] PROGMEM = {')

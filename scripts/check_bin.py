@@ -7,7 +7,7 @@ import zlib
 image = Path(".pio/build/d1_mini/firmware.bin").read_bytes()
 assert image[0] == 0xE9
 header = Path("include/assets.h").read_text()
-for symbol, file in (("Page", "index.html"), ("Style", "style.css"),
+for symbol, file in (("Page", "index.html"), ("SetupPage", "setup.html"), ("Style", "style.css"),
                      ("Script", "app.js"), ("Logo", "logo.png")):
     literal = header.split(symbol + "[] PROGMEM = {")[1].split("};")[0]
     packed = bytes(map(int, re.findall(r"\d+", literal)))
