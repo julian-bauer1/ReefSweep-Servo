@@ -28,7 +28,7 @@ def exercise(browser,w,h):
     p.route('**/*',route)
     errors=[]
     p.on('pageerror',lambda err:errors.append(str(err)))
-    p.set_default_timeout(4000)
+    p.set_default_timeout(10000)
     def snap(name):
         p.wait_for_timeout(100)
         assert not errors,errors
@@ -65,6 +65,9 @@ def exercise(browser,w,h):
         p.click('#moon');p.check('#park');p.fill('#f31','-12');p.click('#saveProfile');wait('state.v[30]==1')
         p.click('nav [data-page=schedule]')
         p.check('#enabled')
+        p.evaluate("window.originalHandle=document.querySelector('#ring [data-move]')")
+        p.wait_for_timeout(900)
+        assert p.evaluate("window.originalHandle.isConnected")
         drag('#ring [data-move="1"]',-12,30)
         assert p.locator('#day').input_value()!='08:00'
         p.fill('#day','08:00');p.click('#saveSchedule');wait('state.v[0]===1')

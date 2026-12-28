@@ -350,6 +350,13 @@ function marker(a, r, i, color, y = 184, num = "") {
   );
 }
 function draw(where, pos) {
+  const revision = profile().join();
+  if ($(where).dataset.revision === revision) {
+    const needle = $(where).querySelector(".needle");
+    if (needle) needle.setAttribute("d", "M200 184 L" + polar(pos, 135));
+    return;
+  }
+  $(where).dataset.revision = revision;
   let p = profile(),
     a = p[0],
     b = p[1],
@@ -368,7 +375,7 @@ function draw(where, pos) {
       s += text(t, 169, fmt(t));
   if (pos !== undefined)
     s +=
-      '<path d="M200 184 L' +
+      '<path class="needle" d="M200 184 L' +
       polar(pos, 135) +
       '" stroke="#38dfc6" stroke-width="4" stroke-linecap="round"/><circle cx="200" cy="184" r="8" fill="#38dfc6" stroke="white" stroke-width="2"/>';
   s += marker(a, 145, 0, "#1db39f") + marker(b, 145, 1, "#1db39f");
@@ -400,6 +407,9 @@ function ring() {
           )
         ? "Tag"
         : "Nacht";
+  const revision = [v[1], v[2], name].join();
+  if ($("ring").dataset.revision === revision) return;
+  $("ring").dataset.revision = revision;
   $("ring").innerHTML =
     '<svg viewBox="-8 0 416 400">' +
     s +
