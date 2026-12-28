@@ -85,6 +85,49 @@ def exercise(browser,w,h):
     finally:
         if errors:print(errors)
         p.close();proc.terminate();proc.wait()
+def setup_page(browser, w, h):
+    submitted = []
+    errors = []
+    def route(r):
+        path = urlsplit(r.request.url).path
+        if path in ('/', '/logo.png', '/style.css'):
+            return r.fulfill(path=root/'web'/('setup.html' if path=='/' else path[1:]))
+        if path == '/setup-status':
+            return r.fulfill(json={'connected':len(submitted)>1,'open':len(submitted)<2,
+                                   'ip':'192.168.10.45','host':'reefsweep-servo-ab12cd.local'})
+        if path == '/wifi':
+            submitted.append((r.request.method,r.request.headers,parse_qs(r.request.post_data)))
+            if len(submitted)==1:
+                return r.fulfill(status=400,body='Eingabe prüfen')
+            return r.fulfill(status=202,body='Verbinde')
+        errors.append(path)
+        r.abort()
+    page = browser.new_page(viewport={'width':w,'height':h}, locale='de-DE')
+    page.route('**/*',route)
+    page.on('pageerror',lambda ex:errors.append(str(ex)))
+    try:
+        page.goto('http://192.168.4.1/')
+        assert page.locator('#key, #upgrade, #play').count()==0
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        page.screenshot(path=root/f'build/setup{w}.png',full_page=True)
+        page.fill('#ssid','Riff & Flut')
+        for _ in range(2):
+            page.fill('#password','test+1234&')
+            page.click('#connect')
+            if len(submitted)==1:
+                page.wait_for_selector('#progress.fail',timeout=4000)
+        page.wait_for_function("document.querySelector('#progress').textContent.includes('192.168.10.45')",timeout=6000)
+        assert not page.locator('#setup').is_visible()
+        assert 'reefsweep-servo-ab12cd.local' in page.inner_text('body')
+        assert len(submitted)==2 and not errors,errors
+        for method,headers,data in submitted:
+            assert method=='POST' and headers['x-reef']=='setup' and 'x-service' not in headers
+            assert data=={'ssid':['Riff & Flut'],'password':['test+1234&']}
+        print('PASS setup page, retry and IP confirmation',w,flush=True)
+    finally:
+        page.close()
+
 with sync_playwright() as pw:
     with pw.chromium.launch(executable_path=os.getenv('CHROMIUM'),args=['--no-sandbox']) as browser:
+        for size in [(320,660),(390,844),(1440,970)]:setup_page(browser,*size)
         for size in [(390,844),(1440,970),(320,660)]:exercise(browser,*size)

@@ -14,3 +14,5 @@ node --check web/app.js
 c++ -std=c++17 "${flags[@]}" src/control.cpp src/app_api.cpp tests/native/api.cpp build/core.o -o build/api
 build/api >build/api.jsonl
 python3 tests/check_api.py <build/api.jsonl
+c++ -std=c++17 "${flags[@]}" tests/native/setup_window.cpp -o build/setup_window
+build/setup_window
