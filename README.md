@@ -1,4 +1,6 @@
-# ReefSweep Servo 0.1.0
+# ReefSweep Servo 0.2.0
+
+[App-Anbindung, API und Gerätetest](docs/API-v0.2.0.md) · [Patch, Tag, Push und Build](#git-bash)
 
 Eigenständige Servo-Firmware für den **Wemos D1 mini (ESP8266, 4 MB)** mit lokaler Weboberfläche. Erster Prüfstand für einen Positionsservo. Das Gerät startet ab Werk mit ausgeschaltetem Steuersignal. Ein Schrittmotor oder ein kontinuierlich drehender Servo ist ungeeignet.
 
@@ -15,7 +17,7 @@ bash scripts/pio.sh device list
 bash scripts/pio.sh run -e d1_mini -t upload --upload-port COM5 && bash scripts/pio.sh device monitor -p COM5 -b 115200
 ```
 
-Der PlatformIO-Build bettet die Webdateien automatisch ein. Es gibt keinen zusätzlichen Dateisystem-Upload. Alternativ die fertige BIN mit einem geeigneten ESP8266-Flasher an Offset 0x0 schreiben. Die BIN im ZIP liegt unter `release/`.
+Der PlatformIO-Build bettet die Webdateien automatisch ein. Es gibt keinen zusätzlichen Dateisystem-Upload. Alternativ die fertige BIN mit einem geeigneten ESP8266-Flasher an Offset 0x0 schreiben. Die aktuelle BIN entsteht unter `.pio/build/d1_mini/firmware.bin`. Eine ältere BIN im Ordner `release/` aus dem ursprünglichen ZIP wird durch einen Patch nicht aktualisiert.
 
 4. Bei geöffnetem Monitor einmal RST drücken. Die Zeile **AP-Passwort / Service-Code** enthält den je Neustart neu erzeugten Code. Mit dem WLAN `reefsweep-servo-xxxxxx` verbinden und [192.168.4.1](http://192.168.4.1/) aufrufen. Bei fehlendem Internet im Geräte-WLAN bleiben.
 5. Unter **Zahnrad → Service & Diagnose** den Code und unter **WLAN einrichten** das eigene 2,4-GHz-WLAN eingeben. Im Heimnetz die im Monitor ausgegebene IP oder den individuellen Namen mit `.local` verwenden. Der Geräte-AP schaltet sich ab, sobald WLAN verbunden ist und seit Start mindestens zehn Minuten vergangen sind. Ohne erfolgreiche Verbindung bleibt er aktiv. Bei Bedarf Neustart und neuen Code ablesen.
@@ -48,12 +50,28 @@ python -m playwright install chromium
 python tests/browser.py
 ```
 
-Die Browserprüfung nutzt den nativen C++-Controller über eine Testbrücke. Der HTTP-Transport und die Hardware sind simuliert. Details im [Prüfbericht](docs/Pruefung.md).
+Die Browserprüfung nutzt den nativen C++-Controller über eine Testbrücke. Der HTTP-Transport und die Hardware sind simuliert. Der [Prüfbericht zu v0.1.0](docs/Pruefung.md) dokumentiert den Ausgangsstand. Für die neue Schnittstelle siehe [API und Gerätetest](docs/API-v0.2.0.md).
 
-## GitHub
+## Git Bash
 
-Das entpackte Projekt ist ein lokales Git-Repository mit vorbereitetem Remote. Der folgende Befehl veröffentlicht den Stand mit deinem GitHub-Zugang, sofern du Schreibrechte hast. Die GitHub-Aktion baut die Firmware und legt eine BIN als Artefakt ab.
+Die Patches sind Git-Mailboxen mit einzelnen Commits. Für v0.2.0 auf dem gepushten Stand f810308 von main im Projektordner ausführen.
 
 ```bash
-git push -u origin main --follow-tags
+git am "$HOME/Downloads/ReefSweep-Servo-v0.1.0-auf-v0.2.0.patch" && bash scripts/release.sh COM5
 ```
+
+Für spätere Patches ab installiertem v0.2.0 kann der Patch als zweites Argument an das Skript übergeben werden.
+
+```bash
+bash scripts/release.sh COM5 "$HOME/Downloads/NAME-DES-NEUEN-PATCHES.patch"
+```
+
+Das Skript liest die Version aus `src/version.h`, erzeugt einen annotierten Tag und pusht main und den Tag atomar an origin. Der Build startet nach erfolgreichem Push. Danach folgen Portliste, Upload und bei Erfolg der Monitor. `--build-only` anstelle von COM5 führt Push und Build ohne Gerätezugriff aus.
+
+Wenn nur Upload oder Build fehlschlagen, die Commits und den Tag stehen lassen. Bei „Zugriff verweigert“ alle Programme schließen, die COM5 belegen. Ein laufender PlatformIO-Monitor endet mit Strg+C. Anschließend ohne erneutes git am fortsetzen.
+
+```bash
+bash scripts/release.sh COM5
+```
+
+Die Portliste prüft, ob der Port vorhanden ist. Eine Belegung durch andere Programme zeigt sich ggf. erst beim Öffnen. Bei einem Konflikt mit einer bestehenden Versionsmarke bricht das Skript ab. Es überschreibt keine Tags und führt keinen Force-Push aus.
