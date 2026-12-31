@@ -5,7 +5,7 @@
 namespace rs {
 Config defaults() {
   Config c;
-  const int32_t initial[N] = {0,   480, 1200, 0,  1000, 1500, 2000, 0, 0,  0,
+  const int32_t initial[N] = {0,   480, 1200, 0,  PulseMin, 1500, PulseMax, 0, 0,  0,
                               -60, 60,  30,   12, 2,    2,    0,    0, 0,  5,
                               0,   0,   0,    0,  -30,  30,   10,   6, 10, 10,
                               0,   0,   0,    0,  0,    0,    0,    0};
@@ -16,8 +16,8 @@ static bool in(int x, int a, int b) { return x >= a && x <= b; }
 bool Config::valid() const {
   if (!in(v[Schedule], 0, 1) || !in(v[Day], 0, 1439) ||
       !in(v[Night], 0, 1439) || v[Day] == v[Night] || !in(v[Selected], 0, 1) ||
-      !in(v[Low], 1000, 1450) || !in(v[Center], 1100, 1900) ||
-      !in(v[High], 1550, 2000) || v[Low] + 50 > v[Center] ||
+      !in(v[Low], PulseMin, 1450) || !in(v[Center], 1100, 1900) ||
+      !in(v[High], 1550, PulseMax) || v[Low] + 50 > v[Center] ||
       v[High] - 50 < v[Center])
     return false;
   for (int k = Reverse; k <= Detach; k++)
@@ -81,7 +81,7 @@ int Config::pwm(float a) const {
     a = -a;
   int us =
       lroundf(v[Center] + fabsf(a) / 90 * (v[a < 0 ? Low : High] - v[Center]));
-  return in(us, 1000, 2000) ? us : -1;
+  return in(us, PulseMin, PulseMax) ? us : -1;
 }
 uint32_t crc(const void *data, size_t size) {
   auto b = static_cast<const uint8_t *>(data);

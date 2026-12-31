@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 namespace rs {
+constexpr int PulseMin = 500, PulseMax = 2500;
 constexpr int N = 38; // 10 global settings and two 14-value profiles
 enum Global {
   Schedule,

@@ -1,2 +1,2 @@
 #pragma once
-#define RS_VERSION "0.2.2"
+#define RS_VERSION "0.2.3"

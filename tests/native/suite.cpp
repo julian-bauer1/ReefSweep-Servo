@@ -8,6 +8,18 @@ using namespace rs;
 int main() {
   Config d = defaults();
   assert(d.valid());
+  assert(d.pwm(-90) == 500 && d.pwm(90) == 2500);
+  assert(d.pwm(-45) == 1000 && d.pwm(45) == 2000);
+  d.v[Reverse] = 1;
+  assert(d.pwm(-90) == 2500 && d.pwm(90) == 500);
+  d.v[Reverse] = 0;
+  d.v[Low] = 499;
+  assert(!d.valid() && d.pwm(-90) == -1);
+  d.v[Low] = 1000;
+  d.v[High] = 2501;
+  assert(!d.valid() && d.pwm(90) == -1);
+  d.v[High] = 2000;
+  assert(d.valid());
   assert(d.pwm(-90) == 1000 && d.pwm(90) == 2000 && d.pwm(0) == 1500 &&
          d.pwm(91) == -1 && d.pwm(NAN) == -1);
   d.v[Reverse] = 1;

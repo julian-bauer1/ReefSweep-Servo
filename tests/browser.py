@@ -75,6 +75,13 @@ def exercise(browser,w,h):
         p.evaluate("window.scrollTo(0,0)")
         snap('schedule')
         p.click('#settingsBtn');snap('settings')
+        assert p.input_value('#pulsePreset')=='full'
+        p.select_option('#pulsePreset','standard')
+        p.click('#saveSettings');wait('state.v[4]===1000 && state.v[6]===2000')
+        p.fill('#f4','750')
+        assert p.input_value('#pulsePreset')=='custom'
+        p.select_option('#pulsePreset','full')
+        p.click('#saveSettings');wait('state.v[4]===500 && state.v[6]===2500')
         p.click('nav [data-page=home]')
         p.click('#play');wait('state.mode===1')
         p.wait_for_timeout(2000)

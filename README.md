@@ -1,4 +1,4 @@
-# ReefSweep Servo 0.2.2
+# ReefSweep Servo 0.2.3
 
 [App-Anbindung, API und Gerätetest](docs/API-v0.2.0.md) · [Patch, Tag, Push und Build](#git-bash)
 
@@ -27,7 +27,7 @@ Der PlatformIO-Build bettet die Webdateien automatisch ein. Es gibt keinen zusä
 
    **Hinweis zum offenen WLAN** – Die Zugangsdaten werden über unverschlüsseltes HTTP übertragen. Nur in geschützter Umgebung einrichten. Während der Einrichtung kann ein Gerät in Funkreichweite die Einrichtung übernehmen oder die Daten mitlesen. Der AP erlaubt maximal einen verbundenen Client. Die normalen Steuerfunktionen und Updates stehen erst nach Abschaltung des AP zur Verfügung. Für ein Firmwareupdate oder einen WLAN-Wechsel aus dem bereits verbundenen Heimnetz gilt weiterhin der Service-Code aus dem USB-Monitor.
 
-6. In **Manuell** zuerst 0°, dann kleine Schritte um die Mitte prüfen. Vor Kalibrieränderungen **Servo ausschalten**. Unter Einstellungen lassen sich Minimum, Mitte, Maximum und Invertierung festlegen. Die Grenzen gelten für alle Betriebsarten. Der Bereich 1000–2000 µs ist eine feste Obergrenze des Treibers. Die tatsächliche Auslenkung hängt vom Servo ab. Bei mechanischer Begrenzung Impulsbereich verkleinern. Erst nach Tests ohne Last montieren.
+6. In **Manuell** zuerst 0°, dann kleine Schritte um die Mitte prüfen. Vor Kalibrieränderungen **Servo ausschalten**. Unter Einstellungen lassen sich Minimum, Mitte, Maximum und Invertierung festlegen. Die Grenzen gelten für alle Betriebsarten. Neue Geräte verwenden 500–2500 µs. Bei Updates bleibt die Kalibrierung erhalten. Für passende Servos unter Einstellungen die Vorlage 180° wählen und speichern. Für unbekannte Modelle zunächst Standard (1000–2000 µs) verwenden. Die tatsächliche Auslenkung hängt vom Servo ab. Bei mechanischer Begrenzung Impulsbereich verkleinern. Erst nach Tests ohne Last montieren.
 
 ## WLAN-Diagnose ab v0.2.2
 
@@ -66,10 +66,10 @@ Die Browserprüfung nutzt den nativen C++-Controller über eine Testbrücke. Der
 
 ## Git Bash
 
-Im Projektordner auf main mit installiertem v0.2.1 und geschlossenem COM5-Monitor ausführen.
+Im Projektordner auf main mit installiertem v0.2.2 und geschlossenem COM5-Monitor ausführen.
 
 ```bash
-bash scripts/release.sh COM5 "$HOME/Downloads/ReefSweep-Servo-v0.2.1-auf-v0.2.2.patch"
+bash scripts/release.sh COM5 "$HOME/Downloads/ReefSweep-Servo-v0.2.2-auf-v0.2.3.patch"
 ```
 
 Das Skript liest die Version aus `src/version.h`, erzeugt einen annotierten Tag und pusht main und den Tag atomar an origin. Der Build startet nach erfolgreichem Push. Danach folgen Portliste, Upload und bei Erfolg der Monitor. `--build-only` anstelle von COM5 führt Push und Build ohne Gerätezugriff aus.

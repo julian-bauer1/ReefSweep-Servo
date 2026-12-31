@@ -178,6 +178,15 @@
             Vor dem Ändern den Servo ausschalten. Ohne montierte Pumpe zuerst
             die Mitte und dann die Endlagen vorsichtig im Handbetrieb prüfen.
           </p>
+          <label>Impulsbereich
+            <select id="pulsePreset">
+              <option value="standard">Standard · 1000–2000 µs</option>
+              <option value="full">180° · 500–2500 µs</option>
+              <option value="custom">Benutzerdefiniert</option>
+            </select>
+          </label>
+          <p>500–2500 µs nur für dafür ausgelegte Servos verwenden.
+            Bei unbekanntem Modell mit Standard beginnen.</p>
           <div id="cal"></div>
           <label class="row"
             >Drehrichtung umkehren<input id="reverse" type="checkbox"

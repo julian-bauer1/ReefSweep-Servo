@@ -624,9 +624,25 @@ $("saveSchedule").onclick = () =>
     : save();
 function settings() {
   $("cal").innerHTML =
-    num(4, "Untergrenze (µs)", 1000, 1450) +
+    num(4, "Untergrenze (µs)", 500, 1450) +
     num(5, "Mitte (µs)", 1100, 1900) +
-    num(6, "Obergrenze (µs)", 1550, 2000);
+    num(6, "Obergrenze (µs)", 1550, 2500);
+  const preset = $("pulsePreset");
+  const values = { standard: [1000, 1500, 2000], full: [500, 1500, 2500] };
+  const syncPreset = () => {
+    preset.value = Object.keys(values).find(key =>
+      values[key].every((us, i) => $("f" + (4 + i)).valueAsNumber === us)
+    ) || "custom";
+  };
+  syncPreset();
+  $("cal").oninput = syncPreset;
+  preset.onchange = () => {
+    if (preset.value === "custom") return $("f4").focus();
+    values[preset.value].forEach((us, i) => {
+      $("f" + (4 + i)).value = draft.v[4 + i] = us;
+    });
+    change();
+  };
   check("reverse", 7);
   check("restart", 8);
   check("detach", 9);

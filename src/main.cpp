@@ -78,7 +78,7 @@ void output() {
   int us = ctl.output() ? ctl.cfg.pwm(ctl.x) : 0;
   if (!us && !motor.attached())
     return;
-  if (us < 1000 || us > 2000) {
+  if (us < rs::PulseMin || us > rs::PulseMax) {
     if (motor.attached())
       motor.detach();
     pinMode(ServoPin, INPUT);
@@ -88,7 +88,7 @@ void output() {
     return;
   }
   if (!motor.attached()) {
-    motor.attach(ServoPin, 1000, 2000, us);
+    motor.attach(ServoPin, rs::PulseMin, rs::PulseMax, us);
     if (!motor.attached()) {
       ctl.action("off", 0, millis());
       return;
